@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Current</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #020a0f; overflow: hidden; }
+  canvas { display: block; position: absolute; inset: 0; }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    padding-left: 8%;
+    padding-bottom: 2%;
+  }
+  #eyebrow {
+    font-family: 'Montserrat', sans-serif;
+    font-size: clamp(9px, 0.85vw, 13px);
+    font-weight: 400;
+    letter-spacing: 0.38em;
+    color: rgba(0, 220, 200, 0.75);
+    text-transform: uppercase;
+    margin-bottom: clamp(10px, 1.5vh, 22px);
+  }
+  #the {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: clamp(18px, 2.2vw, 38px);
+    font-weight: 300;
+    letter-spacing: 0.55em;
+    color: rgba(255,255,255,0.55);
+    text-transform: uppercase;
+    line-height: 1;
+    margin-bottom: 0;
+  }
+  #current {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-size: clamp(68px, 9.5vw, 158px);
+    font-weight: 300;
+    letter-spacing: 0.08em;
+    color: #ffffff;
+    line-height: 0.9;
+    margin-bottom: clamp(16px, 2.2vh, 32px);
+  }
+  #rule {
+    width: clamp(40px, 5vw, 72px);
+    height: 1px;
+    background: rgba(0, 220, 200, 0.6);
+    margin-bottom: clamp(14px, 2vh, 26px);
+  }
+  #subtitle {
+    font-family: 'Montserrat', sans-serif;
+    font-size: clamp(11px, 1.05vw, 17px);
+    font-weight: 300;
+    letter-spacing: 0.16em;
+    color: rgba(255,255,255,0.72);
+    line-height: 1.6;
+    max-width: 38vw;
+    margin-bottom: clamp(24px, 3.5vh, 48px);
+  }
+  #meta {
+    display: flex;
+    align-items: center;
+    gap: clamp(16px, 2vw, 30px);
+  }
+  .meta-item {
+    font-family: 'Montserrat', sans-serif;
+    font-size: clamp(9px, 0.8vw, 12px);
+    font-weight: 400;
+    letter-spacing: 0.22em;
+    color: rgba(255,255,255,0.38);
+    text-transform: uppercase;
+  }
+  .meta-dot {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: rgba(0, 220, 200, 0.4);
+  }
+  #limn-badge {
+    position: absolute;
+    bottom: 5%;
+    left: 8%;
+    font-family: 'Montserrat', sans-serif;
+    font-size: clamp(8px, 0.7vw, 11px);
+    font-weight: 400;
+    letter-spacing: 0.35em;
+    color: rgba(255,255,255,0.22);
+    text-transform: uppercase;
+  }
+  #limn-badge span {
+    color: rgba(0, 220, 200, 0.4);
+    margin-right: 0.5em;
+  }
+</style>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400&family=Montserrat:wght@300;400&display=swap" rel="stylesheet">
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="overlay">
+  <div id="eyebrow">A Limn Live Event</div>
+  <div id="the">The</div>
+  <div id="current">Current</div>
+  <div id="rule"></div>
+  <div id="subtitle">A Small, Focused Conversation<br>on Energy &amp; AI</div>
+  <div id="meta">
+    <div class="meta-item">Energy &amp; Utilities</div>
+    <div class="meta-dot"></div>
+    <div class="meta-item">Executive Roundtable</div>
+    <div class="meta-dot"></div>
+    <div class="meta-item">Minneapolis, MN</div>
+  </div>
+</div>
+<div id="limn-badge"><span>◆</span>LIMN · Illuminating Intelligence</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, particles, t = 0;
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  init();
+}
+
+// Flow field params
+const COLS = 80, ROWS = 45;
+let field = [];
+
+function buildField() {
+  field = [];
+  for (let y = 0; y <= ROWS; y++) {
+    for (let x = 0; x <= COLS; x++) {
+      const nx = x / COLS, ny = y / ROWS;
+      // Electric field lines — flow from left-center toward right, with vertical oscillation
+      const angle = Math.sin(ny * Math.PI * 2.5) * 0.6
+                  + Math.cos(nx * Math.PI * 1.2) * 0.3
+                  + (nx * 0.4);
+      field.push(angle);
+    }
+  }
+}
+
+function getAngle(px, py) {
+  const gx = Math.floor((px / W) * COLS);
+  const gy = Math.floor((py / H) * ROWS);
+  const idx = Math.min(gy, ROWS - 1) * (COLS + 1) + Math.min(gx, COLS - 1);
+  return field[idx] || 0;
+}
+
+function init() {
+  buildField();
+  particles = [];
+  const count = Math.floor(W * H / 3200);
+  for (let i = 0; i < count; i++) {
+    spawnParticle(particles, true);
+  }
+}
+
+function spawnParticle(arr, random = false) {
+  // Spawn mostly from the left edge and center
+  const side = Math.random();
+  let x, y;
+  if (side < 0.6) {
+    x = random ? Math.random() * W : -2;
+    y = random ? Math.random() * H : H * (0.2 + Math.random() * 0.6);
+  } else {
+    x = random ? Math.random() * W * 0.4 : 0;
+    y = random ? Math.random() * H : Math.random() * H;
+  }
+  arr.push({
+    x, y,
+    life: random ? Math.random() : 0,
+    maxLife: 0.6 + Math.random() * 0.4,
+    speed: 0.8 + Math.random() * 1.4,
+    width: 0.3 + Math.random() * 0.9,
+    bright: 0.4 + Math.random() * 0.6,
+    history: [],
+    histLen: Math.floor(8 + Math.random() * 18),
+  });
+}
+
+function drawBackground() {
+  ctx.fillStyle = '#020a0f';
+  ctx.fillRect(0, 0, W, H);
+
+  // Deep atmospheric gradient — dark teal glow on the right
+  const atm = ctx.createRadialGradient(W * 0.72, H * 0.48, 0, W * 0.72, H * 0.48, W * 0.65);
+  atm.addColorStop(0, 'rgba(0, 60, 70, 0.35)');
+  atm.addColorStop(0.4, 'rgba(0, 35, 45, 0.18)');
+  atm.addColorStop(1, 'rgba(2, 10, 15, 0)');
+  ctx.fillStyle = atm;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle left-center origin glow
+  const origin = ctx.createRadialGradient(W * 0.28, H * 0.5, 0, W * 0.28, H * 0.5, W * 0.35);
+  origin.addColorStop(0, 'rgba(0, 100, 110, 0.12)');
+  origin.addColorStop(1, 'rgba(2, 10, 15, 0)');
+  ctx.fillStyle = origin;
+  ctx.fillRect(0, 0, W, H);
+
+  // Very subtle horizontal grid lines — power grid feel
+  ctx.strokeStyle = 'rgba(0, 180, 170, 0.03)';
+  ctx.lineWidth = 0.5;
+  const gridSpacing = H / 16;
+  for (let gy = gridSpacing; gy < H; gy += gridSpacing) {
+    ctx.beginPath();
+    ctx.moveTo(0, gy);
+    ctx.lineTo(W, gy);
+    ctx.stroke();
+  }
+  const vSpacing = W / 28;
+  for (let gx = vSpacing; gx < W; gx += vSpacing) {
+    ctx.beginPath();
+    ctx.moveTo(gx, 0);
+    ctx.lineTo(gx, H);
+    ctx.stroke();
+  }
+}
+
+function drawParticles() {
+  particles.forEach((p, i) => {
+    const angle = getAngle(p.x, p.y);
+    p.x += Math.cos(angle) * p.speed;
+    p.y += Math.sin(angle) * p.speed * 0.4;
+    p.life += 0.004;
+    p.history.push({ x: p.x, y: p.y });
+    if (p.history.length > p.histLen) p.history.shift();
+
+    if (p.life > p.maxLife || p.x > W + 10 || p.x < -10 || p.y < -10 || p.y > H + 10) {
+      particles.splice(i, 1);
+      spawnParticle(particles);
+      return;
+    }
+
+    const fade = Math.min(p.life / 0.08, 1) * Math.min((p.maxLife - p.life) / 0.12, 1);
+    if (p.history.length < 2) return;
+
+    // Draw trail
+    for (let h = 1; h < p.history.length; h++) {
+      const a = p.history[h - 1];
+      const b = p.history[h];
+      const segFade = (h / p.history.length) * fade * p.bright;
+
+      // Color: teal-cyan base, occasional warm highlights
+      const warm = p.bright > 0.85 ? 1 : 0;
+      const r = warm ? Math.round(180 * segFade * 255) : 0;
+      const g = Math.round((180 + warm * 40) * segFade * 255);
+      const bl = Math.round((200 + warm * 20) * segFade * 255);
+
+      ctx.strokeStyle = `rgba(${r},${Math.min(g,255)},${Math.min(bl,255)},${segFade * 0.85})`;
+      ctx.lineWidth = p.width * (h / p.history.length);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+
+    // Bright head dot on fast/bright particles
+    if (p.bright > 0.7) {
+      ctx.fillStyle = `rgba(180, 255, 250, ${fade * p.bright * 0.9})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.width * 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+}
+
+// Occasional bright arc "sparks"
+let sparks = [];
+function maybeSpark() {
+  if (Math.random() < 0.012 && sparks.length < 5) {
+    const y = H * (0.25 + Math.random() * 0.5);
+    const x0 = W * (0.15 + Math.random() * 0.2);
+    const x1 = x0 + W * (0.08 + Math.random() * 0.18);
+    sparks.push({ x0, y, x1, life: 0, alpha: 0.5 + Math.random() * 0.5 });
+  }
+}
+
+function drawSparks() {
+  sparks.forEach((s, i) => {
+    s.life += 0.06;
+    const fade = Math.max(0, 1 - s.life);
+    const progress = Math.min(s.life * 1.6, 1);
+    const cx = s.x0 + (s.x1 - s.x0) * progress;
+    ctx.strokeStyle = `rgba(160, 255, 245, ${fade * s.alpha * 0.8})`;
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(s.x0, s.y);
+    // slight zigzag
+    const mid = (s.x0 + cx) / 2;
+    ctx.quadraticCurveTo(mid, s.y + (Math.random() - 0.5) * 8, cx, s.y);
+    ctx.stroke();
+    if (s.life > 1) sparks.splice(i, 1);
+  });
+}
+
+function loop() {
+  drawBackground();
+  drawParticles();
+  maybeSpark();
+  drawSparks();
+  t++;
+  requestAnimationFrame(loop);
+}
+
+window.addEventListener('resize', resize);
+resize();
+loop();
+</script>
+</body>
+</html>
